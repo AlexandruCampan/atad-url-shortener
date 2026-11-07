@@ -43,7 +43,6 @@ func run() error {
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
-	mux := http.NewServeMux()
 	dataFile := strings.TrimSpace(os.Getenv("ATAD_DATA_FILE"))
 	if dataFile == "" {
 		dataFile = "data/links.json"
@@ -52,53 +51,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("open shortener store: %w", err)
 	}
-
-	// ---- the common contract: four routes, identical in every project -------
-
-	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = version.WriteJSON(w)
-	})
-
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"status":         "ok",
-			"uptime_seconds": int(time.Since(started).Seconds()),
-		})
-	})
-
-	// The identity page. Add the student and group details before submission.
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ATAD URL Shortener</title><body style="font: 16px system-ui; max-width: 760px; margin: 3rem auto; padding: 0 1rem; color: #202124">
-<h1>URL Shortener with Analytics</h1>
-<p>Student: Campan Alexandru · Group: - · Student ID: M374802</p>
-<p>ATAD 2026–2027 · Project 1</p>
-<p>Create a short link with POST /links, then open /{code} to redirect.</p>
-<pre>curl -i -H "Content-Type: application/json" -d '{"url":"https://go.dev/doc/effective_go","code":"gofmt"}' http://localhost:8080/links</pre>
-<p>Link list: <a href="/links">GET /links</a> · Health: <a href="/health">GET /health</a></p>
-</body></html>`)
-	})
-
-	// Discards everything the service holds, so tests can start from a known
-	// state without restarting the container. If your project persists data,
-	// this clears what was persisted too.
-	mux.HandleFunc("POST /reset", func(w http.ResponseWriter, r *http.Request) {
-		if err := links.Reset(); err != nil {
-			writeError(w, http.StatusInternalServerError, "internal", "could not reset data")
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	links.Register(mux)
-
-	// ---- your own routes go below -------------------------------------------
+	handler := newHandler(links)
 
 	srv := &http.Server{
 		Addr:         ":8080",
-		Handler:      mux,
+		Handler:      handler,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -126,6 +83,53 @@ func run() error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+func newHandler(links *shortener.Store) http.Handler {
+	mux := http.NewServeMux()
+	// ---- the common contract: four routes, identical in every project -------
+
+	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = version.WriteJSON(w)
+	})
+
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":         "ok",
+			"uptime_seconds": int(time.Since(started).Seconds()),
+		})
+	})
+
+	// The identity page includes the student, group and project details.
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATAD URL Shortener</title><body style="font: 16px system-ui; max-width: 760px; margin: 3rem auto; padding: 0 1rem; color: #202124">
+<h1>URL Shortener with Analytics</h1>
+<p>Student: Campan Alexandru · Group: - · Student ID: M374802</p>
+<p>ATAD 2026–2027 · Project 1</p>
+<p>Create a short link with POST /links, then open /{code} to redirect.</p>
+<pre>curl -i -H "Content-Type: application/json" -d '{"url":"https://go.dev/doc/effective_go","code":"gofmt"}' http://localhost:8080/links</pre>
+<p>Link list: <a href="/links">GET /links</a> · Health: <a href="/health">GET /health</a></p>
+</body></html>`)
+	})
+
+	// Discards everything the service holds, so tests can start from a known
+	// state without restarting the container. If your project persists data,
+	// this clears what was persisted too.
+	mux.HandleFunc("POST /reset", func(w http.ResponseWriter, r *http.Request) {
+		if err := links.Reset(); err != nil {
+			writeError(w, http.StatusInternalServerError, "internal", "could not reset data")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// ---- project-specific routes --------------------------------------------
+	links.Register(mux)
+
+	return mux
 }
 
 // writeJSON is the one place that sets the content type, so every response in

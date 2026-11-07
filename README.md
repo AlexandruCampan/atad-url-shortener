@@ -2,7 +2,7 @@
 
 A small HTTP service that turns long HTTP or HTTPS addresses into short links. It supports custom codes, redirects, visit counts, link statistics, listing, and deletion. Links and visit analytics are saved to a JSON file so they survive service and container restarts.
 
-- **Student:** Campan Alexandru, group and student ID to be completed
+- **Student:** Campan Alexandru, group `-`, student ID `M374802`
 - **Project:** 1 — URL Shortener with Analytics
 - **Language:** Go
 
@@ -58,6 +58,6 @@ docker run --rm -p 8080:8080 -v atad-url-shortener-data:/data ghcr.io/alexandruc
 
 ## Project details to complete
 
-Before submission, fill in the real group and student ID in `atad.json` and update the student line above. The project number, title, language, and container command are already filled in `atad.json`. The group and student ID still need to be added when available.
+The project identity, group marker, student ID, email, project number, title, language, and container command are recorded in `atad.json`.
 
 The architecture note is in [`docs/architecture.md`](docs/architecture.md). The final report belongs at `docs/report.docx`.
