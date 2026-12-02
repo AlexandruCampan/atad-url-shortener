@@ -36,14 +36,16 @@ func Current() Info {
 	if commit == "" {
 		if bi, ok := debug.ReadBuildInfo(); ok {
 			for _, s := range bi.Settings {
-				if s.Key == "vcs.revision" && len(s.Value) >= 7 {
-					commit = s.Value[:7]
+				if s.Key == "vcs.revision" && s.Value != "" {
+					commit = s.Value
 				}
 			}
 		}
 	}
 	if commit == "" {
 		commit = "unknown"
+	} else if len(commit) > 7 {
+		commit = commit[:7]
 	}
 	return Info{App: App, Version: Version, Commit: commit, BuiltAt: BuiltAt}
 }
