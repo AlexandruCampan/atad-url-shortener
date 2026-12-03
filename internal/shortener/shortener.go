@@ -175,7 +175,7 @@ func (s *Store) list(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].CreatedAt.Equal(items[j].CreatedAt) {
-			return items[i].ID > items[j].ID
+			return items[i].ID < items[j].ID
 		}
 		return items[i].CreatedAt.After(items[j].CreatedAt)
 	})

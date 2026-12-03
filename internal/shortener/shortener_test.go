@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func testHandler(t *testing.T, store *Store) http.Handler {
@@ -121,6 +122,25 @@ func TestLinkLifecycleAndPersistence(t *testing.T) {
 	missingDelete := request(t, restartedHandler, http.MethodDelete, "/links/sample", "")
 	if missingDelete.Code != http.StatusNotFound {
 		t.Fatalf("delete missing status = %d, want 404", missingDelete.Code)
+	}
+}
+
+func TestListOrdersEqualCreationTimesByAscendingID(t *testing.T) {
+	createdAt := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	store := New()
+	store.links["second"] = Link{ID: 2, Code: "second", CreatedAt: createdAt}
+	store.links["first"] = Link{ID: 1, Code: "first", CreatedAt: createdAt}
+
+	response := request(t, testHandler(t, store), http.MethodGet, "/links", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("list status = %d, want 200", response.Code)
+	}
+	var links []Link
+	if err := json.Unmarshal(response.Body.Bytes(), &links); err != nil {
+		t.Fatalf("decode link list: %v", err)
+	}
+	if len(links) != 2 || links[0].ID != 1 || links[1].ID != 2 {
+		t.Fatalf("link list = %+v, want IDs 1 then 2", links)
 	}
 }
 
