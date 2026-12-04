@@ -144,6 +144,30 @@ func TestListOrdersEqualCreationTimesByAscendingID(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsInvalidRequestBody(t *testing.T) {
+	handler := testHandler(t, New())
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"empty code", `{"url":"https://example.org","code":""}`},
+		{"null code", `{"url":"https://example.org","code":null}`},
+		{"numeric code", `{"url":"https://example.org","code":1234}`},
+		{"malformed JSON", `{"url":"https://example.org"`},
+		{"extra JSON value", `{"url":"https://example.org"} {}`},
+		{"trailing garbage", `{"url":"https://example.org"} !`},
+		{"body exceeds size limit", `{"url":"https://example.org"}` + strings.Repeat(" ", 1<<20)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response := request(t, handler, http.MethodPost, "/links", tt.body)
+			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"error":"validation"`) {
+				t.Fatalf("create response = (%d, %s), want 400 validation", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
 func TestGeneratedCodeHasRequiredLength(t *testing.T) {
 	handler := testHandler(t, New())
 	response := request(t, handler, http.MethodPost, "/links", `{"url":"https://example.org"}`)

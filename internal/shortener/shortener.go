@@ -110,25 +110,32 @@ func (s *Store) Reset() error {
 
 func (s *Store) create(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		URL  string `json:"url"`
-		Code string `json:"code"`
+		URL  string          `json:"url"`
+		Code json.RawMessage `json:"code"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&input); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := decoder.Decode(&input); err != nil {
 		writeError(w, http.StatusBadRequest, "validation", "request body must be valid JSON")
+		return
+	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "validation", "request body must contain exactly one JSON object")
 		return
 	}
 	if err := validateURL(input.URL); err != nil {
 		writeError(w, http.StatusBadRequest, "validation", err.Error())
 		return
 	}
-	if input.Code != "" && !validCode(input.Code) {
-		writeError(w, http.StatusBadRequest, "validation", "code must be 4 to 10 letters, digits, hyphens or underscores")
-		return
+	var code string
+	if input.Code != nil {
+		if err := json.Unmarshal(input.Code, &code); err != nil || !validCode(code) {
+			writeError(w, http.StatusBadRequest, "validation", "code must be a string with 4 to 10 letters, digits, hyphens or underscores")
+			return
+		}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	code := input.Code
 	if code == "" {
 		var err error
 		for attempts := 0; attempts < 10; attempts++ {
