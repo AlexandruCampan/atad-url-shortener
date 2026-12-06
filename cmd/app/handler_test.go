@@ -67,3 +67,17 @@ func TestCommonRoutesAndReset(t *testing.T) {
 		t.Fatalf("links after reset = (%d, %s), want (200, [])", list.Code, list.Body.String())
 	}
 }
+
+func TestCreateRejectsCodesOccupiedByGetRoutes(t *testing.T) {
+	handler := newHandler(shortener.New())
+	for _, code := range []string{"health", "version", "links"} {
+		t.Run(code, func(t *testing.T) {
+			body := strings.NewReader(`{"url":"https://example.org","code":"` + code + `"}`)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/links", body))
+			if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), `"error":"conflict"`) {
+				t.Fatalf("create response = (%d, %s), want 409 conflict", response.Code, response.Body.String())
+			}
+		})
+	}
+}

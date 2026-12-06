@@ -87,12 +87,16 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
+const redirectPattern = "GET /{code}"
+
 func (s *Store) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /links", s.create)
+	mux.HandleFunc("POST /links", func(w http.ResponseWriter, r *http.Request) {
+		s.create(w, r, mux)
+	})
 	mux.HandleFunc("GET /links", s.list)
 	mux.HandleFunc("GET /links/{code}/stats", s.stats)
 	mux.HandleFunc("DELETE /links/{code}", s.delete)
-	mux.HandleFunc("GET /{code}", s.redirect)
+	mux.HandleFunc(redirectPattern, s.redirect)
 }
 
 func (s *Store) Reset() error {
@@ -108,7 +112,7 @@ func (s *Store) Reset() error {
 	return nil
 }
 
-func (s *Store) create(w http.ResponseWriter, r *http.Request) {
+func (s *Store) create(w http.ResponseWriter, r *http.Request, mux *http.ServeMux) {
 	var input struct {
 		URL  string          `json:"url"`
 		Code json.RawMessage `json:"code"`
@@ -134,6 +138,20 @@ func (s *Store) create(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A code is usable only if GET reaches the short-link redirect handler.
+	codeAvailable := func(code string) bool {
+		_, exists := s.links[code]
+		if exists {
+			return false
+		}
+		_, pattern := mux.Handler(&http.Request{
+			Method: http.MethodGet,
+			Host:   r.Host,
+			URL:    &url.URL{Path: "/" + code},
+		})
+		return pattern == redirectPattern
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if code == "" {
@@ -144,7 +162,7 @@ func (s *Store) create(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, "internal", "could not generate a short code")
 				return
 			}
-			if _, exists := s.links[code]; !exists {
+			if codeAvailable(code) {
 				break
 			}
 			code = ""
@@ -153,7 +171,7 @@ func (s *Store) create(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "internal", "could not allocate a unique short code")
 			return
 		}
-	} else if _, exists := s.links[code]; exists {
+	} else if !codeAvailable(code) {
 		writeError(w, http.StatusConflict, "conflict", "that short code is already in use")
 		return
 	}
