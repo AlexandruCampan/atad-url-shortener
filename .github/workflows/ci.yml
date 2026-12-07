@@ -47,6 +47,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Record build time
+        id: build-time
+        run: echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -54,4 +57,4 @@ jobs:
           tags: ${{ steps.image.outputs.name }}:latest
           build-args: |
             COMMIT=${{ github.sha }}
-            BUILT_AT=${{ github.event.repository.updated_at }}
+            BUILT_AT=${{ steps.build-time.outputs.utc }}
